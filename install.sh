@@ -8,6 +8,27 @@ set -euo pipefail
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 DEST="$HOME/.claude"
 
+name_pet() {  # demande le nom du chat et l'enregistre dans l'état (créé si besoin)
+    local cur name
+    cur=$(OSHI_STATE="${OSHI_STATE:-}" python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import statusline_pet as p; print(p._load()["name"])' "$REPO")
+    if [ -r /dev/tty ] && { true </dev/tty; } 2>/dev/null; then
+        read -r -p "Nom du chat [$cur] : " name </dev/tty || name=""
+    fi
+    name=$(printf '%s' "${name:-$cur}" | tr -d '\n' | cut -c1-20)
+    OSHI_STATE="${OSHI_STATE:-}" python3 - "$REPO" "$name" <<'PY'
+import sys, time
+sys.path.insert(0, sys.argv[1])
+import statusline_pet as p
+with p._Locked():
+    s = p._load()
+    s["name"] = sys.argv[2].strip() or s["name"]
+    p._save(s, time.time())
+print(f"chat    {s['name']} ({p.STATE})")
+PY
+}
+
+name_pet
+
 if [ "${1:-}" = shell ]; then
     echo "Ajoute à ~/.bashrc ou ~/.zshrc :"
     echo "    source $REPO/oshi.sh"

@@ -28,6 +28,8 @@ Deux façons de l'héberger, qui partagent le même cœur et le même état :
 ./install.sh shell    # shell seul : affiche la ligne `source …/oshi.sh` à ajouter
 ```
 
+Les deux modes demandent d'abord le nom du chat (Entrée = garder le nom actuel).
+
 Shell seul, sans rien installer : `source /chemin/vers/oshi/oshi.sh` dans `~/.bashrc` ou `~/.zshrc`.
 
 ## Usage
