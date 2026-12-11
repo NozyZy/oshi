@@ -29,7 +29,12 @@ Deux façons de l'héberger, qui partagent le même cœur et le même état :
 ./install.sh shell    # shell seul : affiche la ligne `source …/oshi.sh` à ajouter
 ```
 
-Les deux modes demandent d'abord le nom du chat (Entrée = garder le nom actuel).
+Les deux modes demandent d'abord le nom du chat (Entrée = garder le nom actuel),
+puis, pour `~/.bashrc` et `~/.zshrc` (ceux qui existent, plus celui de ton shell par
+défaut), s'il faut y ajouter Oshi pour qu'il démarre avec chaque session. Par défaut :
+oui pour ton shell par défaut, non pour l'autre. Un rc qui le charge déjà n'est pas
+retouché ; chaque rc modifié est sauvegardé en `.oshi.bak`. Sans terminal (script),
+aucun rc n'est modifié.
 
 Shell seul, sans rien installer : `source /chemin/vers/oshi/oshi.sh` dans `~/.bashrc` ou `~/.zshrc`.
 
