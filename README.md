@@ -9,7 +9,7 @@ Deux façons de l'héberger, qui partagent le même cœur et le même état :
 | Hôte | Activité qui le fait grandir | Affichage | Nourrir |
 |---|---|---|---|
 | Status line (`~/.claude`) | tokens générés, lignes modifiées | animé, rafraîchi chaque seconde | `/feed [friandise]` |
-| Shell bash / zsh | commandes lancées (échecs = il râle) | une ligne au-dessus du prompt | `feed [friandise]` |
+| Shell bash / zsh | commandes lancées (échecs = il râle) | dernière ligne du terminal, animé en continu | `feed [friandise]` |
 
 ## Fichiers
 
@@ -18,7 +18,7 @@ Deux façons de l'héberger, qui partagent le même cœur et le même état :
 - `.claude/commands/feed.md` : commande `/feed`.
 - `.claude/hooks/feed-local.py` : hook `UserPromptSubmit` qui traite `/feed` localement (zéro token).
 - `oshi_shell.py` : adaptateur shell (traduit l'activité du shell pour le cœur).
-- `oshi.sh` : à sourcer dans bash ou zsh ; définit `feed` et `oshi on|off`.
+- `oshi.sh` : à sourcer dans bash ou zsh ; définit `feed` et `oshi on|off`, lance le dessin de fond.
 - `install.sh` : lie les fichiers dans `~/.claude` (sauvegarde en `.bak`).
 
 ## Installation
@@ -37,6 +37,18 @@ Shell seul, sans rien installer : `source /chemin/vers/oshi/oshi.sh` dans `~/.ba
 - `feed` / `/feed` : le nourrir. `feed pizza` : avec une friandise.
 - `feed aide` : secrets déjà découverts et indices pour les autres.
 - `oshi off` / `oshi on` (shell) : le cacher / le réafficher.
+
+## Dans le shell
+
+Par défaut (`OSHI_MODE=live`), Oshi vit sur la dernière ligne du terminal, réservée
+pour lui (le texte défile au-dessus). Un petit processus par shell le redessine
+chaque seconde, et s'arrête tout seul quand le shell se ferme. Pendant qu'une
+commande tourne, il se fige pour ne pas abîmer les applis plein écran (vim, less,
+htop…), puis reprend au prompt suivant. Après un redimensionnement, la ligne se
+recale au prompt suivant (Ctrl+L si besoin).
+
+`OSHI_MODE=prompt` (avant le `source`) : une ligne au-dessus de chaque prompt,
+sans processus de fond (utilisé d'office si le terminal n'en est pas un vrai).
 
 ## État
 
