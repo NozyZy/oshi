@@ -10,6 +10,7 @@ Deux façons de l'héberger, qui partagent le même cœur et le même état :
 |---|---|---|---|
 | Status line (`~/.claude`) | tokens générés, lignes modifiées | animé, rafraîchi chaque seconde | `/feed [friandise]` |
 | Shell bash / zsh | commandes lancées (échecs = il râle) | dernière ligne du terminal, animé en continu | `feed [friandise]` |
+| Shell dans tmux | commandes lancées dans tous les panes | ligne en plus dans la barre d'état tmux | `feed [friandise]` |
 
 ## Fichiers
 
@@ -46,6 +47,15 @@ chaque seconde, et s'arrête tout seul quand le shell se ferme. Pendant qu'une
 commande tourne, il se fige pour ne pas abîmer les applis plein écran (vim, less,
 htop…), puis reprend au prompt suivant. Après un redimensionnement, la ligne se
 recale au prompt suivant (Ctrl+L si besoin).
+
+### Dans tmux
+
+Détecté tout seul (`$TMUX`, tmux >= 2.9) : Oshi s'installe sur une ligne en plus de
+la barre d'état tmux (`status 2`, `status-format[1]`, `status-interval 1`), sans
+toucher à la ligne existante. Un seul Oshi pour tout le serveur : il additionne les
+commandes de tous les panes et reste animé même pendant une commande (vim, make…).
+`oshi off` remet la configuration tmux d'origine (pour tous les panes) ; `oshi on`
+le réinstalle. Pour garder la dernière ligne de chaque pane : `OSHI_MODE=live`.
 
 `OSHI_MODE=prompt` (avant le `source`) : une ligne au-dessus de chaque prompt,
 sans processus de fond (utilisé d'office si le terminal n'en est pas un vrai).

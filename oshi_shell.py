@@ -13,6 +13,7 @@ Pas de contexte ni de quota : ces humeurs-là n'apparaissent jamais ici.
 Usage (normalement via oshi.sh) :
   oshi_shell.py prompt <id_session> <nb_ok> <nb_echecs> <debut_epoch> [largeur]
   oshi_shell.py live <id_session> <pid_shell> <tty> <debut_epoch> <fichier_compteurs>
+  oshi_shell.py tmux <dossier_compteurs> [largeur]
   oshi_shell.py feed [friandise | aide]
 """
 import os
@@ -98,6 +99,55 @@ def live(sid, shell_pid, tty, start, counts):
         time.sleep(0.1)
 
 
+def _tmux_colors(line):
+    """Codes couleur ANSI -> styles tmux (#[fg=colourN]) ; les # du texte sont doublés."""
+    import re
+    out, pos = [], 0
+    for m in re.finditer(r"\x1b\[([0-9;]*)m", line):
+        out.append(line[pos:m.start()].replace("#", "##"))
+        pos = m.end()
+        codes = m.group(1).split(";")
+        i = 0
+        while i < len(codes):
+            c = codes[i]
+            if c in ("", "0"):
+                out.append("#[default]")
+            elif c == "1":
+                out.append("#[bold]")
+            elif c == "38" and i + 2 < len(codes) and codes[i + 1] == "5":
+                out.append(f"#[fg=colour{codes[i + 2]}]")
+                i += 2
+            i += 1
+    out.append(line[pos:].replace("#", "##"))
+    return "".join(out)
+
+
+def tmux(counts_dir, width=None):
+    """Ligne de la barre d'état tmux : un seul Oshi pour tout le serveur.
+
+    L'activité est la somme des compteurs de tous les shells (fichiers
+    oshi-<uid>-<pid>-<debut> écrits à chaque prompt) ; ceux des shells morts sont supprimés.
+    """
+    import glob
+    ok = fail = 0
+    start = time.time()
+    for f in glob.glob(os.path.join(counts_dir, f"oshi-{os.getuid()}-*")):
+        try:
+            _, _, pid, t0 = os.path.basename(f).split("-")
+            os.kill(int(pid), 0)
+        except ProcessLookupError:
+            try:
+                os.remove(f)
+            except OSError:
+                pass
+            continue
+        except Exception:
+            continue
+        o, k = _counts(f)
+        ok, fail, start = ok + o, fail + k, min(start, float(t0))
+    return _tmux_colors(prompt("tmux", ok, fail, start, width))
+
+
 def main(argv):
     sys.stdout.reconfigure(encoding="utf-8")
     if len(argv) >= 2 and argv[1] == "feed":
@@ -108,6 +158,12 @@ def main(argv):
             print(prompt(argv[2], int(argv[3]), int(argv[4]), float(argv[5]), width))
         except Exception:
             pass  # ne jamais casser le prompt
+    elif len(argv) >= 3 and argv[1] == "tmux":
+        try:
+            width = int(argv[3]) if len(argv) > 3 and argv[3].isdigit() else None
+            print(tmux(argv[2], width))
+        except Exception:
+            pass
     elif len(argv) >= 7 and argv[1] == "live":
         live(argv[2], int(argv[3]), argv[4], float(argv[5]), argv[6])
     else:

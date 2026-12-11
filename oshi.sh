@@ -11,7 +11,9 @@
 #
 # Variables optionnelles (avant le source) :
 #   OSHI_STATE   fichier d'état (défaut : ~/.claude/state/pet.json, partagé avec la status line)
-#   OSHI_MODE    live (défaut) : dernière ligne, animé
+#   OSHI_MODE    tmux (défaut dans tmux) : ligne en plus dans la barre d'état tmux, un seul
+#                  Oshi pour tout le serveur, animé même pendant les commandes
+#                live (défaut hors tmux) : dernière ligne du terminal, animé
 #                prompt : une ligne au-dessus de chaque prompt, sans processus de fond
 #   OSHI_PY      chemin de oshi_shell.py (défaut : à côté de ce fichier)
 
@@ -23,7 +25,9 @@ elif [ -n "$ZSH_VERSION" ]; then
     _OSHI_DIR=${${(%):-%x}:A:h}
 fi
 OSHI_PY=${OSHI_PY:-$_OSHI_DIR/oshi_shell.py}
-OSHI_MODE=${OSHI_MODE:-live}
+if [ -z "$OSHI_MODE" ]; then
+    if [ -n "$TMUX" ]; then OSHI_MODE=tmux; else OSHI_MODE=live; fi
+fi
 _OSHI_ON=1
 _OSHI_OK=0
 _OSHI_FAIL=0
@@ -33,8 +37,18 @@ _OSHI_PID=
 _OSHI_LINES=
 _OSHI_COUNTS="${XDG_RUNTIME_DIR:-/tmp}/oshi-$(id -u)-$_OSHI_SID"
 # Le mode live a besoin d'un vrai terminal
-case "$TERM" in dumb|"") OSHI_MODE=prompt ;; esac
-tty -s 2>/dev/null || OSHI_MODE=prompt
+if [ "$OSHI_MODE" = tmux ]; then
+    # Il faut un tmux >= 2.9 (status-format) ; sinon, dernière ligne du pane
+    case "$(tmux -V 2>/dev/null)" in
+        "tmux "[3-9]*|"tmux "[1-9][0-9]*|"tmux 2.9"*) ;;
+        *) OSHI_MODE=live ;;
+    esac
+    [ -n "$TMUX" ] || OSHI_MODE=live
+fi
+if [ "$OSHI_MODE" = live ]; then
+    case "$TERM" in dumb|"") OSHI_MODE=prompt ;; esac
+    tty -s 2>/dev/null || OSHI_MODE=prompt
+fi
 
 feed() {
     python3 "$OSHI_PY" feed "$*" >/dev/null
@@ -44,8 +58,8 @@ feed() {
 
 oshi() {
     case "$1" in
-        off) _OSHI_ON=0; _oshi_stop ;;
-        on|"") _OSHI_ON=1; _OSHI_LINES= ;;
+        off) _OSHI_ON=0; _oshi_stop; [ "$OSHI_MODE" = tmux ] && _oshi_tmux_off ;;
+        on|"") _OSHI_ON=1; _OSHI_LINES=; [ "$OSHI_MODE" = tmux ] && _oshi_tmux_on ;;
         *) echo "usage : oshi [on|off] — feed [friandise|aide]" ;;
     esac
 }
@@ -91,7 +105,7 @@ _oshi_live() {
     local fresh=
     [ -n "$_OSHI_PID" ] && kill -0 "$_OSHI_PID" 2>/dev/null || fresh=1
     _oshi_start
-    printf '%s %s\n' "$_OSHI_OK" "$_OSHI_FAIL" >"$_OSHI_COUNTS"
+    _oshi_save_counts
     local l=${LINES:-$(tput lines 2>/dev/null || echo 24)}
     if [ "$l" -ge 4 ]; then
         if [ "$l" != "$_OSHI_LINES" ]; then
@@ -106,13 +120,52 @@ _oshi_live() {
     [ -n "$fresh" ] || kill -USR2 "$_OSHI_PID" 2>/dev/null
 }
 
+_oshi_save_counts() { printf '%s %s\n' "$_OSHI_OK" "$_OSHI_FAIL" >"$_OSHI_COUNTS"; }
+
+# --- Mode tmux : une ligne en plus dans la barre d'état, partagée par tous les panes ---
+_oshi_tmux_on() {
+    local cmd prev idx
+    cmd="python3 '$OSHI_PY' tmux '${XDG_RUNTIME_DIR:-/tmp}' #{client_width}"
+    [ -n "$OSHI_STATE" ] && cmd="OSHI_STATE='$OSHI_STATE' $cmd"
+    idx=$(tmux show -gqv @oshi_idx)
+    if [ -z "$idx" ]; then
+        # Garde la config d'origine pour « oshi off » ; Oshi prend la ligne d'après
+        prev=$(tmux show -gv status 2>/dev/null)
+        case "$prev" in off) idx=0 ;; on|"") idx=1 ;; *) idx=$prev ;; esac
+        [ "$idx" -ge 5 ] 2>/dev/null && return 0  # déjà 5 lignes : pas de place
+        tmux set -g @oshi_prev_status "${prev:-on}" \; \
+             set -g @oshi_prev_interval "$(tmux show -gv status-interval 2>/dev/null)" \; \
+             set -g @oshi_idx "$idx"
+    fi
+    if [ "$idx" = 0 ]; then
+        tmux set -g status on
+    else
+        tmux set -g status $((idx + 1))
+    fi
+    tmux set -g status-interval 1 \; set -g "status-format[$idx]" "#[align=left]#($cmd)"
+}
+
+_oshi_tmux_off() {
+    local idx
+    idx=$(tmux show -gqv @oshi_idx)
+    [ -n "$idx" ] || return 0
+    tmux set -gu "status-format[$idx]" \; \
+         set -g status "$(tmux show -gqv @oshi_prev_status)" \; \
+         set -g status-interval "$(tmux show -gqv @oshi_prev_interval)" \; \
+         set -gu @oshi_prev_status \; set -gu @oshi_prev_interval \; set -gu @oshi_idx
+}
+
 _oshi_count() {  # $1 = code retour de la dernière commande
     if [ "$1" = 0 ] || [ "$1" = 130 ]; then _OSHI_OK=$((_OSHI_OK + 1)); else _OSHI_FAIL=$((_OSHI_FAIL + 1)); fi
 }
 
 _oshi_show() {
     [ "$_OSHI_ON" = 1 ] || return 0
-    if [ "$OSHI_MODE" = live ]; then _oshi_live; else _oshi_draw; fi
+    case "$OSHI_MODE" in
+        live) _oshi_live ;;
+        tmux) _oshi_save_counts ;;  # tmux le redessine tout seul chaque seconde
+        *) _oshi_draw ;;
+    esac
 }
 
 if [ -n "$BASH_VERSION" ]; then
@@ -151,3 +204,5 @@ elif [ -n "$ZSH_VERSION" ]; then
     add-zsh-hook precmd _oshi_precmd
     add-zsh-hook zshexit _oshi_stop
 fi
+
+[ "$OSHI_MODE" = tmux ] && _oshi_tmux_on
