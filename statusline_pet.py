@@ -6,6 +6,8 @@
   n'écris, s'inquiète du budget ou de la durée de la session, stresse quand le
   contexte est presque plein, dort la nuit, et t'engueule quand ton quota 5h/7j
   dépasse 80 % (crise de nerfs à 95 %).
+- Quand un prompt traîne, il s'impatiente par paliers (7, 15, 30 puis 60 min) :
+  voir PROMPT_STEPS (hook prompt-timer.py, début et fin de chaque prompt).
 - Il a faim avec le temps (1 cœur toutes les 2 h) : nourris-le avec /feed.
   Trop de /feed d'affilée et il est gavé, voire malade. Parfois, par caprice, il boude la gamelle.
 - Certains mots donnés à /feed déclenchent des réactions secrètes (caca, chien,
@@ -13,6 +15,7 @@
   /feed aide affiche celles déjà découvertes et un indice pour les autres.
 
 Usage CLI : python3 statusline_pet.py feed [friandise | aide]
+            python3 statusline_pet.py prompt start|stop SESSION_ID   (appelé par le hook prompt-timer.py)
             python3 statusline_pet.py skin [nom | numéro]   (sets de dessins : voir SKINS)
 État persistant : ~/.local/state/oshi/pet.json (ou $XDG_STATE_HOME/oshi/pet.json, ou $OSHI_STATE) ;
 tu peux y changer "name" et "skin".
@@ -143,6 +146,7 @@ EMOJI_FACES = {
     "rage": "😾", "broke": "🙀", "eating": "😽", "full": "😹", "sick": "😿", "wow": "🙀",
     "disgust": "😾", "betrayed": "😾", "hacked": "🙀", "root": "😼", "jealous": "😾", "confused": "🙀",
     "play": "😹", "love": "😻", "drunk": "😹", "trip": "😻", "spicy": "🙀", "scared": "🙀",
+    "wait": "😺", "impatient": "😾", "longwait": "😿", "eternal": "💀",
 }
 
 
@@ -174,6 +178,11 @@ FACES = {
     "full": ("@", "3", "@"),
     "sick": ("x", "~", "x"),
     "wow": ("O", "ω", "O"),
+    # Prompt qui traîne (PROMPT_STEPS)
+    "wait": ("•", "_", "•"),
+    "impatient": ("¬", "_", "¬"),
+    "longwait": ("ಠ", "_", "ಠ"),
+    "eternal": ("ಥ", "_", "ಥ"),
     # Humeurs des réactions secrètes de /feed
     "disgust": ("ᗒ", "~", "ᗕ"),
     "betrayed": ("ಠ", "_", "ಠ"),
@@ -414,6 +423,21 @@ for _k, _v in {
 }.items():
     SAYS[_k] = SAYS[_k] + _v
 
+# Prompt en cours depuis longtemps : {wait} = durée écoulée
+SAYS.update({
+    "wait": ["ça mouline depuis {wait}…", "*fixe le spinner*", "chut, il réfléchit fort",
+             "patience, petit scarabée", "je compte les tokens un par un", "*attend sagement* (pour l'instant)"],
+    "impatient": ["{wait} ?! ça vient ?", "*tapote la table*", "t'as demandé quoi, une thèse ?",
+                  "moi j'aurais déjà fini", "j'peux aller faire pipi le temps que ça finisse ?",
+                  "il est parti chercher le café ou quoi ?", "{wait}. je dis ça, je dis rien"],
+    "longwait": ["{wait}. j'ai eu le temps de faire 3 siestes", "c'est un prompt ou un roman ?",
+                 "va prendre un café, je surveille", "si ça tourne encore c'est que ça marche… non ?",
+                 "{wait} pour ça ? t'aurais pu le faire à la main", "je crois qu'il refait tout le repo"],
+    "eternal": ["{wait}… je suis devenu un fossile", "*toile d'araignée sur la gamelle*",
+                "dis à ma gamelle que je l'aimais", "à ce rythme je passe légendaire avant la fin",
+                "{wait}. mes descendants verront peut-être la réponse", "il est encore là ? moi, à peine"],
+})
+
 # Effets animés à côté de la tête : humeur -> (couleur, images)
 FX = {
     "sleep": (CYAN, ["z", "zZ", "zZz", " "]),
@@ -436,6 +460,10 @@ FX = {
     "evolve": (YEL, ["\\o/", " ", "!!", " "]),
     "hatch": (YEL, ["!", "!!", "!?", " "]),
     "egg": (DIM, ["·", "··", "···", ""]),
+    "wait": (DIM, ["⏳", " ", "⌛", " "]),
+    "impatient": (YEL, ["⏳", "tap", "⌛", "tap"]),
+    "longwait": (DIM, ["⌛", "…", "💤", "…"]),
+    "eternal": (DIM, ["🕸", "🦴", "🕸", "💀"]),
 }
 
 
@@ -447,6 +475,7 @@ MOOD_COLORS = {
     "hungry": 180, "starving": [167, 131], "stress": 81, "grumpy": 166, "broke": 178,
     "scold": 203, "rage": [196, 202],
     "eating": 150, "full": 107, "sick": 71,
+    "wait": 110, "impatient": 179, "longwait": 137, "eternal": [245, 240],
     "evolve": [196, 208, 226, 46, 51, 129], "hatch": [229, 230],
     "disgust": [100, 107], "betrayed": 160, "hacked": [46, 34], "root": [220, 231], "jealous": 142,
     "confused": 147, "play": [214, 117], "love": [213, 218], "drunk": [175, 182, 211],
@@ -1021,6 +1050,30 @@ def _stage(xp):
     return idx
 
 
+# Prompt en cours : (secondes écoulées, humeur), du palier le plus haut au plus bas
+PROMPT_STEPS = [(60 * 60, "eternal"), (30 * 60, "longwait"), (15 * 60, "impatient"), (7 * 60, "wait")]
+PROMPT_STALE_S = 20 * 60  # sans activité de la session depuis, on le croit interrompu (Échap : pas de Stop)
+
+
+def prompt(action, sid):
+    """Note le début (start) ou la fin (stop) d'un prompt de la session sid (hook prompt-timer.py)."""
+    now = time.time()
+    with _Locked():
+        s = _load()
+        pr = {k: v for k, v in (s.get("prompts") or {}).items() if now - v < 12 * 3600}
+        if action == "start":
+            pr[sid] = now
+        else:
+            pr.pop(sid, None)
+        s["prompts"] = pr
+        _save(s, now)
+
+
+def _fmt_wait(sec):
+    m = int(sec // 60)
+    return f"{m} min" if m < 60 else f"{m // 60}h{m % 60:02d}"
+
+
 BUBBLE_S = 20  # durée d'affichage de la réaction à /feed dans la status line
 
 
@@ -1221,6 +1274,14 @@ def render(d, width=None):
     ev = evd.get("kind") if evd.get("until", 0) > now else None
     sp = SPECIALS.get(evd.get("sp")) if ev else None  # réaction secrète de /feed en cours
     quota, quota_win, quota_reset = _quota(d)
+    # Prompt en cours (hook prompt-timer.py) : depuis combien de temps ?
+    wait, wmood = 0.0, None
+    started = (s.get("prompts") or {}).get(sid)
+    if started:
+        seen = s["sessions"].get(sid, {}).get("seen", 0)
+        if now - max(started, seen) < PROMPT_STALE_S:
+            wait = now - started
+            wmood = next((m for lim, m in PROMPT_STEPS if wait >= lim), None)
 
     if ev:
         mood = ev
@@ -1230,6 +1291,8 @@ def render(d, width=None):
         mood = "scold"
     elif ctx >= 80:
         mood = "stress"
+    elif wmood and (wmood != "wait" or idle >= 12 or (t // 20) % 2):
+        mood = wmood  # au premier palier, il alterne avec le boulot tant que ça produit
     elif idle < 12:
         mood = "hyper" if energy > 25 else "work"
     elif 1 <= hour < 7:
@@ -1286,7 +1349,7 @@ def render(d, width=None):
         wave, point = sk["wave"][0], sk["point"][0]
         arms = {"happy": wave, "reunion": wave, "hyper": wave, "evolve": wave, "hatch": wave,
                 "rage": wave, "scold": point, "love": wave, "play": wave, "trip": wave,
-                "root": point, "drunk": wave}
+                "root": point, "drunk": wave, "impatient": point}
         paw = arms.get(mood, "")
         if (k if mood in ("rage", "hyper", "play", "trip") else t // 4) % 2:
             paw = ""  # la patte se baisse
@@ -1350,11 +1413,12 @@ def render(d, width=None):
     if live:
         say = (PINK, bub["txt"])  # réaction à /feed
     speed = 8 if mood == "rage" or sp else 30
-    if pool and (sp or mood in ("rage", "scold") or (t // 30) % 3 != 2):
+    if pool and (sp or mood in ("rage", "scold", "impatient", "longwait", "eternal") or (t // 30) % 3 != 2):
         txt = pool[((t // speed) * 2654435761 >> 8) % len(pool)]  # tirage pseudo-aléatoire stable sur le créneau
         txt = (txt.replace("{cost}", f"{usd:.0f}$").replace("{pct}", f"{quota:.0f}%")
                .replace("{win}", quota_win).replace("{reset}", quota_reset or "le reset")
-               .replace("{s}", str(evd.get("s") or "ça")).replace("{n}", s["name"]))
+               .replace("{s}", str(evd.get("s") or "ça")).replace("{n}", s["name"])
+               .replace("{wait}", _fmt_wait(wait)))
         bcol = RED if mood in ("rage", "scold") else ""
         say = (bcol, txt)
 
@@ -1404,6 +1468,8 @@ if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     if len(sys.argv) >= 2 and sys.argv[1] == "feed":
         print(feed(" ".join(sys.argv[2:])))
+    elif len(sys.argv) == 4 and sys.argv[1] == "prompt" and sys.argv[2] in ("start", "stop"):
+        prompt(sys.argv[2], sys.argv[3])
     elif len(sys.argv) >= 2 and sys.argv[1] == "skin":
         try:
             print(skin(" ".join(sys.argv[2:])))

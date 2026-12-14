@@ -40,6 +40,8 @@ Deux façons de l'héberger, qui partagent le même cœur et le même état :
 - `oshi_statusline.py` : status line minimale qui n'affiche qu'Oshi.
 - `.claude/commands/feed.md` : commande `/feed`.
 - `.claude/hooks/feed-local.py` : hook `UserPromptSubmit` qui traite `/feed` localement (zéro token).
+- `.claude/hooks/prompt-timer.py` : hooks `UserPromptSubmit` et `Stop` qui notent le début et la fin
+  de chaque prompt ; quand un prompt traîne, Oshi s'impatiente (7, 15, 30 puis 60 min).
 - `oshi_shell.py` : adaptateur shell (traduit l'activité du shell pour le cœur).
 - `oshi.sh` : à sourcer dans bash ou zsh ; définit `feed` et `oshi on|off|skin`, lance le dessin de fond.
 - `install.sh` : installe le shell, et la partie Claude Code si elle est présente (voir ci-dessous).

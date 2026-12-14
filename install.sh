@@ -125,13 +125,18 @@ link statusline_pet.py        statusline_pet.py
 link oshi_statusline.py       oshi_statusline.py
 link .claude/commands/feed.md commands/feed.md
 link .claude/hooks/feed-local.py hooks/feed-local.py
+link .claude/hooks/prompt-timer.py hooks/prompt-timer.py
 
 cat <<MSG
 
 Reste à faire à la main si ce n'est pas déjà le cas, dans $DEST/settings.json :
   - status line (si tu n'en as pas déjà une qui importe statusline_pet) :
       "statusLine": {"type": "command", "command": "python3 \$HOME/.claude/oshi_statusline.py", "refreshInterval": 1}
-  - /feed sans appel au modèle (hook UserPromptSubmit) :
-      "hooks": {"UserPromptSubmit": [{"hooks": [{"type": "command",
-        "command": "python3 \$HOME/.claude/hooks/feed-local.py", "timeout": 10}]}]}
+  - /feed sans appel au modèle, et Oshi qui s'impatiente quand un prompt traîne (hooks) :
+      "hooks": {
+        "UserPromptSubmit": [{"hooks": [
+          {"type": "command", "command": "python3 \$HOME/.claude/hooks/feed-local.py", "timeout": 10},
+          {"type": "command", "command": "python3 \$HOME/.claude/hooks/prompt-timer.py", "timeout": 10}]}],
+        "Stop": [{"hooks": [
+          {"type": "command", "command": "python3 \$HOME/.claude/hooks/prompt-timer.py", "timeout": 10}]}]}
 MSG
