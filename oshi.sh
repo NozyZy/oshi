@@ -11,7 +11,7 @@
 #   oshi skin [nom]    liste les sets de dessins, ou en choisit un
 #
 # Variables optionnelles (avant le source) :
-#   OSHI_STATE   fichier d'état (défaut : ~/.claude/state/pet.json, partagé avec la status line)
+#   OSHI_STATE   fichier d'état (défaut : ~/.local/state/oshi/pet.json, partagé avec la status line)
 #   OSHI_MODE    tmux (défaut dans tmux) : ligne en plus dans la barre d'état tmux, un seul
 #                  Oshi pour tout le serveur, animé même pendant les commandes
 #                live (défaut hors tmux) : dernière ligne du terminal, animé
@@ -52,9 +52,12 @@ if [ "$OSHI_MODE" = live ]; then
 fi
 
 feed() {
-    python3 "$OSHI_PY" feed "$*" >/dev/null
     # Caché : la réaction s'affiche ici, sinon dans la bulle d'Oshi
-    [ "$_OSHI_ON" = 1 ] || python3 -c 'import json,os;f=os.path.expanduser(os.environ.get("OSHI_STATE") or "~/.claude/state/pet.json");print(json.load(open(f))["bubble"]["txt"])' 2>/dev/null
+    if [ "$_OSHI_ON" = 1 ]; then
+        python3 "$OSHI_PY" feed "$*" >/dev/null
+    else
+        python3 "$OSHI_PY" feed "$*"
+    fi
 }
 
 oshi() {

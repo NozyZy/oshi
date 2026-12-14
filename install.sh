@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
-# Installe Oshi en liant les fichiers du dépôt dans ~/.claude (le dépôt devient la source).
-# Il demande le nom du chat et son set de dessins. Les fichiers existants sont sauvegardés
-# en .bak. settings.json n'est pas modifié ; pour les rc (~/.bashrc, ~/.zshrc), il demande
-# s'il faut y ajouter Oshi au démarrage.
+# Installe Oshi. Le shell (bash / zsh / tmux) est toujours installé, directement depuis
+# le dépôt : l'état vit dans ~/.local/state/oshi, rien n'est créé dans ~/.claude.
+# Si Claude Code est présent (commande claude ou dossier ~/.claude), il propose en plus de
+# lier la status line et /feed dans ~/.claude (le dépôt reste la source).
+# Il demande le nom du chat, son set de dessins, puis, pour les rc (~/.bashrc, ~/.zshrc),
+# s'il faut y ajouter Oshi au démarrage. Les fichiers remplacés sont sauvegardés en .bak ;
+# settings.json n'est pas modifié.
 #
-#   ./install.sh           status line + /feed + shell
-#   ./install.sh shell     shell seul (rien n'est lié dans ~/.claude)
+#   ./install.sh           shell, + Claude Code s'il est présent (demande confirmation)
+#   ./install.sh shell     shell seul, même si Claude Code est présent
+#   ./install.sh claude    shell + Claude Code, sans rien demander
 set -euo pipefail
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 DEST="$HOME/.claude"
@@ -85,9 +89,23 @@ add_rc() {  # add_rc <chemin de oshi.sh> : propose de le charger au démarrage d
 name_pet
 choose_skin
 
-if [ "${1:-}" = shell ]; then
-    add_rc "$REPO/oshi.sh"
-    echo "(état : ~/.claude/state/pet.json, ou exporte OSHI_STATE avant le source)"
+add_rc "$REPO/oshi.sh"
+echo "état    ${OSHI_STATE:-${XDG_STATE_HOME:-~/.local/state}/oshi/pet.json} (exporte OSHI_STATE avant le source pour en changer)"
+
+# --- Claude Code (facultatif) ---
+want_claude() {
+    case "${1:-}" in
+        shell) return 1 ;;
+        claude) return 0 ;;
+    esac
+    command -v claude >/dev/null 2>&1 || [ -d "$DEST" ] || return 1
+    local ans=""
+    if has_tty; then
+        read -r -p "Claude Code détecté : ajouter Oshi à sa status line et la commande /feed ? [O/n] " ans </dev/tty || ans=""
+    fi
+    case "${ans:-o}" in [oOyY]*) return 0 ;; *) return 1 ;; esac
+}
+if ! want_claude "${1:-}"; then
     exit 0
 fi
 
@@ -105,11 +123,8 @@ link() {  # link <fichier du dépôt> <destination>
 
 link statusline_pet.py        statusline_pet.py
 link oshi_statusline.py       oshi_statusline.py
-link oshi_shell.py            oshi_shell.py
-link oshi.sh                  oshi.sh
 link .claude/commands/feed.md commands/feed.md
 link .claude/hooks/feed-local.py hooks/feed-local.py
-add_rc "$DEST/oshi.sh"
 
 cat <<MSG
 

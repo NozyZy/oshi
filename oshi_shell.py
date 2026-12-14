@@ -2,7 +2,7 @@
 """Oshi dans un shell classique (bash / zsh), hors status line.
 
 Adaptateur autour de statusline_pet.py : même chat, mêmes humeurs, mêmes secrets,
-même état partagé (~/.claude/state/pet.json, ou $OSHI_STATE).
+même état partagé (~/.local/state/oshi/pet.json, ou $OSHI_STATE).
 L'activité du shell remplace celle de la status line (tokens, lignes) :
 - chaque commande lancée vaut 1 XP (comme 5 lignes modifiées) ;
 - les commandes en échec comptent comme des « lignes supprimées » : s'il y en a

@@ -14,7 +14,8 @@
 
 Usage CLI : python3 statusline_pet.py feed [friandise | aide]
             python3 statusline_pet.py skin [nom | numéro]   (sets de dessins : voir SKINS)
-État persistant : ~/.claude/state/pet.json (tu peux y changer "name"), ou $OSHI_STATE.
+État persistant : ~/.local/state/oshi/pet.json (ou $XDG_STATE_HOME/oshi/pet.json, ou $OSHI_STATE) ;
+tu peux y changer "name" et "skin".
 Portage bash/zsh (hors status line) : voir oshi_shell.py et oshi.sh.
 """
 import json
@@ -30,7 +31,11 @@ from datetime import datetime  # déjà importé par statusline.py : gratuit
 # totaux cumulés de la session, donc un enregistrement différé rattrape tout).
 SAVE_EVERY = 5
 
-STATE = os.path.expanduser(os.environ.get("OSHI_STATE") or "~/.claude/state/pet.json")
+# Rien dans ~/.claude : en shell seul, Oshi n'a aucun rapport avec Claude Code.
+STATE = os.path.expanduser(os.environ.get("OSHI_STATE") or os.path.join(
+    os.environ.get("XDG_STATE_HOME") or "~/.local/state", "oshi", "pet.json"))
+# Ancien emplacement, relu tant que le nouveau n'existe pas (le premier enregistrement migre)
+LEGACY_STATE = None if os.environ.get("OSHI_STATE") else os.path.expanduser("~/.claude/state/pet.json")
 
 RST, DIM = "\x1b[0m", "\x1b[38;5;240m"
 PINK, RED, YEL, CYAN, GRN = "\x1b[38;5;218m", "\x1b[38;5;167m", "\x1b[38;5;179m", "\x1b[38;5;117m", "\x1b[38;5;114m"
@@ -964,7 +969,13 @@ class _Locked:
 
 def _load():
     try:
-        with open(STATE, encoding="utf-8") as f:
+        try:
+            f = open(STATE, encoding="utf-8")
+        except FileNotFoundError:
+            if not LEGACY_STATE:
+                raise
+            f = open(LEGACY_STATE, encoding="utf-8")
+        with f:
             s = json.load(f)
     except Exception:
         import random
@@ -984,6 +995,7 @@ def _save(s, now):
     try:
         s["saved_t"] = now
         s["sessions"] = {k: v for k, v in s["sessions"].items() if now - v.get("seen", now) < 7 * 86400}
+        os.makedirs(os.path.dirname(STATE), exist_ok=True)
         tmp = f"{STATE}.{os.getpid()}.tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(s, f, separators=(",", ":"))
