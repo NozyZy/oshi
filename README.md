@@ -1,8 +1,29 @@
+<div align="center">
+
+<img src="docs/oshi-header.png" alt="Oshi, le petit chat tamagotchi qui vit dans ton terminal" width="720">
+
+**Un compagnon qui grandit pendant que tu codes, râle quand tu supprimes tout,
+réclame à manger et t'engueule quand tu crames ton quota.**
+
+Python 3 · zéro dépendance · bash / zsh / tmux · status line
+
+[Installation](#installation) · [Usage](#usage) · [Dans le shell](#dans-le-shell) · [Réglages](#réglages-dans-statusline_petpy)
+
+</div>
+
 # Oshi
 
 Petit chat façon tamagotchi qui vit dans ton terminal. Il grandit avec ton
 activité, a faim avec le temps, change d'humeur, et réagit à ce que tu lui donnes
 à manger (avec des réactions secrètes à découvrir, des imprévus et des caprices).
+
+<p align="center">
+  <img src="docs/oshi-preview.png" alt="Oshi à différents stades et humeurs : chaton content, minou au boulot, matou à fond, gros chat affamé, chat légendaire furieux" width="900">
+</p>
+
+Œuf, Chaton, Minou, Matou, Gros chat, puis Chat légendaire : il évolue en
+quelques mois d'activité. Il se balade, cligne des yeux, lève la patte, dort
+roulé en boule la nuit, et lâche une réplique de temps en temps.
 
 Deux façons de l'héberger, qui partagent le même cœur et le même état :
 
