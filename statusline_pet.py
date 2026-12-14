@@ -1198,8 +1198,9 @@ def render(d, width=None):
     # Bulle : une réplique toutes les 30 s, deux répliques puis une pause (en rage : toutes les 8 s)
     say = ""
     bub = s.get("bubble") or {}
-    pool = None if bub.get("until", 0) > now else sp["say"] if sp else SAYS.get(mood)
-    if pool is None:
+    live = bub.get("until", 0) > now and bub.get("txt")
+    pool = None if live else sp["say"] if sp else SAYS.get(mood)
+    if live:
         say = (PINK, bub["txt"])  # réaction à /feed
     speed = 8 if mood == "rage" or sp else 30
     if pool and (sp or mood in ("rage", "scold") or (t // 30) % 3 != 2):
