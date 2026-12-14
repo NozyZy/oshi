@@ -15,6 +15,7 @@ Usage (normalement via oshi.sh) :
   oshi_shell.py live <id_session> <pid_shell> <tty> <debut_epoch> <fichier_compteurs>
   oshi_shell.py tmux <dossier_compteurs> [largeur]
   oshi_shell.py feed [friandise | aide]
+  oshi_shell.py skin [nom | numéro]
 """
 import os
 import signal
@@ -152,6 +153,11 @@ def main(argv):
     sys.stdout.reconfigure(encoding="utf-8")
     if len(argv) >= 2 and argv[1] == "feed":
         print(pet.feed(" ".join(argv[2:])))
+    elif len(argv) >= 2 and argv[1] == "skin":
+        try:
+            print(pet.skin(" ".join(argv[2:])))
+        except ValueError as e:
+            sys.exit(str(e))
     elif len(argv) >= 6 and argv[1] == "prompt":
         try:
             width = int(argv[6]) if len(argv) > 6 else None

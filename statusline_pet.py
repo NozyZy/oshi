@@ -13,6 +13,7 @@
   /feed aide affiche celles déjà découvertes et un indice pour les autres.
 
 Usage CLI : python3 statusline_pet.py feed [friandise | aide]
+            python3 statusline_pet.py skin [nom | numéro]   (sets de dessins : voir SKINS)
 État persistant : ~/.claude/state/pet.json (tu peux y changer "name"), ou $OSHI_STATE.
 Portage bash/zsh (hors status line) : voir oshi_shell.py et oshi.sh.
 """
@@ -40,22 +41,110 @@ FOOD_MAX = 5.0
 FOOD_DECAY_S = 2 * 3600  # 1 cœur perdu toutes les 2 h
 FEED_AMOUNT = 2.0
 
-# (xp minimum, nom du stade, sprite sur une ligne, couleur) — un chat de profil (ᓚ = corps + queue)
-# Gabarits : {l}{m}{r} = yeux/bouche, {b} = patte qui fait coucou / pointe du doigt
+# (xp minimum, nom du stade, couleur) ; le dessin de chaque stade vient du set choisi (SKINS)
 STAGES = [
-    (0, "Œuf", None, "\x1b[38;5;230m"),
-    (1500, "Chaton", "₍^{l}{m}{r}^₎{b}", "\x1b[38;5;225m"),
-    (9000, "Minou", "ᓚ₍^{l}{m}{r}^₎{b}", "\x1b[38;5;223m"),
-    (24000, "Matou", "ᓚ₍ ^{l}{m}{r}^ ₎{b}", "\x1b[38;5;189m"),
-    (75000, "Gros chat", "ᓚ₍ =^{l}{m}{r}^= ₎{b}", "\x1b[38;5;216m"),
-    (210000, "Chat légendaire", "ᓚ₍ =^{l}{m}{r}^= ₎{b}", "\x1b[1;38;5;220m"),
+    (0, "Œuf", "\x1b[38;5;230m"),
+    (1500, "Chaton", "\x1b[38;5;225m"),
+    (9000, "Minou", "\x1b[38;5;223m"),
+    (24000, "Matou", "\x1b[38;5;189m"),
+    (75000, "Gros chat", "\x1b[38;5;216m"),
+    (210000, "Chat légendaire", "\x1b[1;38;5;220m"),
 ]
 # Croissance lente : au plus DAILY_XP par jour (≈ une grosse journée de travail),
 # donc au minimum 1,5 j pour éclore, 9 j Minou, 24 j Matou, ~2,5 mois Gros chat, ~7 mois Légende.
 DAILY_XP = 1000
-SLEEPING = "ᓚᘏᗢ"  # chat roulé en boule
-# Miroir pour quand il marche vers la gauche (ᓗ = ᓚ retourné)
-MIRROR = str.maketrans({"ᓚ": "ᓗ", "ᗢ": "ᗢ", "₍": "₍", "₎": "₎", "ﾉ": "\\"})
+
+# Sets de dessins, au choix : clé "skin" de l'état (oshi skin / statusline_pet.py skin).
+# Tous sont de profil : ils regardent du côté où ils marchent.
+# bodies : un dessin par stade après l'œuf (Chaton → Légendaire) :
+#   (arrière, tête vers la droite[, tête vers la gauche]). L'arrière (queue, corps…) est
+#   derrière la tête ; quand il revient vers la gauche, il passe de l'autre côté, retourné
+#   via mirror. Sans tête vers la gauche, la même tête sert dans les deux sens.
+#   Dans la tête : {l}{m}{r} = yeux/bouche (FACES), {e} = tête emoji selon l'humeur (EMOJI_FACES).
+# gaze : contour du visage, qui se colle du côté où il regarde (None = pas de regard).
+# wave / point : (patte levée à droite, la même à gauche). sleep : endormi (il ne bouge pas).
+# faces : remplacements de caractères appliqués aux yeux et à la bouche.
+# trail : l'arrière est une trace de pas, décalée d'un cran à chaque pas.
+# fx : effets propres au set, à la place de ceux de FX pour ces humeurs.
+_ASCII_FACES = {
+    "ᵔ": "^", "ò": ">", "ó": "<", "Ò": ">", "Ó": "<", "ω": ".", "д": "n", "Д": "O",
+    "ᵕ": "-", "¬": "-", "ᗒ": ">", "ᗕ": "<", "ಠ": "o", "■": "#", "ᴗ": "u", "ᓀ": "<", "ᓂ": ">",
+    "‸": "-", "ᗜ": "D", "♥": "*", "º": "o", "✧": "*", "ಥ": "T", "ʘ": "O",
+}
+SKINS = {
+    "kaomoji": {
+        "desc": "le chat de profil d'origine",
+        "bodies": [("", "₍^{l}{m}{r}^₎"), ("ᓚ", "₍^{l}{m}{r}^₎"), ("ᓚ", "₍ ^{l}{m}{r}^ ₎"),
+                   ("ᓚ", "₍ =^{l}{m}{r}^= ₎"), ("ᓚ", "₍ =^{l}{m}{r}^= ₎")],
+        "gaze": ("₍", "₎"), "mirror": {"ᓚ": "ᓗ"},
+        "wave": ("ﾉ", "\\"), "point": ("σ", "σ"), "sleep": "ᓚᘏᗢ",
+    },
+    "moustaches": {
+        "desc": "les moustaches en avant, ᓚ( ^•⩊•^)≼",
+        "bodies": [("", "(^{l}{m}{r}^)≼", "≽(^{l}{m}{r}^)"),
+                   ("ᓚ", "(^{l}{m}{r}^)≼", "≽(^{l}{m}{r}^)"),
+                   ("ᓚ", "( ^{l}{m}{r}^ )≼", "≽( ^{l}{m}{r}^ )"),
+                   ("ᓚ", "( =^{l}{m}{r}^= )≼", "≽( =^{l}{m}{r}^= )"),
+                   ("ᓚ", "( =^{l}{m}{r}^= )≼", "≽( =^{l}{m}{r}^= )")],
+        "gaze": ("(", ")"), "mirror": {"ᓚ": "ᓗ"},
+        "wave": ("ﾉ", "\\"), "point": ("σ", "σ"), "sleep": "ᓚ(-⩊-)≼",
+        "faces": str.maketrans({"ω": "⩊"}),
+    },
+    "pattes": {
+        "desc": "une patte tendue vers l'avant, ~( ^•ﻌ•^)ฅ",
+        "bodies": [("", "(^{l}{m}{r}^)ฅ", "ฅ(^{l}{m}{r}^)"),
+                   ("~", "(^{l}{m}{r}^)ฅ", "ฅ(^{l}{m}{r}^)"),
+                   ("~", "( ^{l}{m}{r}^ )ฅ", "ฅ( ^{l}{m}{r}^ )"),
+                   ("~~", "( =^{l}{m}{r}^= )ฅ", "ฅ( =^{l}{m}{r}^= )"),
+                   ("~~", "( =^{l}{m}{r}^= )ฅ", "ฅ( =^{l}{m}{r}^= )")],
+        "gaze": ("(", ")"), "mirror": {},
+        "wave": ("", ""), "point": ("", ""), "sleep": "~(-ﻌ-)ฅ",
+        "faces": str.maketrans({"ω": "ﻌ"}),
+    },
+    "ascii": {
+        "desc": "ASCII pur : la tête en avant, le corps qui s'étoffe, ~((=^.^)>",
+        "bodies": [("", "(={l}{m}{r})", "({l}{m}{r}=)"),
+                   ("~", "(={l}{m}{r})", "({l}{m}{r}=)"),
+                   ("~(", "(={l}{m}{r})>", "<({l}{m}{r}=)"),
+                   ("~((", "(={l}{m}{r})>", "<({l}{m}{r}=)"),
+                   ("~(((", "(={l}{m}{r})>", "<({l}{m}{r}=)")],
+        "gaze": None, "mirror": {"(": ")"},
+        "wave": ("/", "\\"), "point": ("o", "o"), "sleep": "~((=-.-)",
+        "faces": str.maketrans(dict(_ASCII_FACES, **{"•": "^"})),
+    },
+    "mignon": {
+        "desc": "ASCII pur, tout mignon : ~( ^._.^)",
+        "bodies": [("", "(^{l}{m}{r}^)"), ("~", "(^{l}{m}{r}^)"), ("~(", "(^{l}{m}{r}^)"),
+                   ("~((", "( ^{l}{m}{r}^ )"), ("~(((", "( ^{l}{m}{r}^ )")],
+        "gaze": ("(", ")"), "mirror": {"(": ")"},
+        "wave": ("/", "\\"), "point": ("o", "o"), "sleep": "~((^-_-^)",
+        "faces": str.maketrans(dict(_ASCII_FACES, **{"•": ".", "ᵔ": ".", "ω": "_"})),
+    },
+    "emoji": {
+        "desc": "une tête d'emoji qui change avec l'humeur, et la trace de ses pas",
+        "bodies": [("", "{e}"), ("🐾 ", "{e}"), ("🐾 🐾 ", "{e}"), ("🐾 🐾 🐾 ", "{e}"),
+                   ("✨🐾 🐾 🐾 ", "{e}")],
+        "gaze": None, "mirror": {}, "trail": True,
+        "wave": ("👋", "👋"), "point": ("👉", "👈"), "sleep": "😽",
+        "fx": {"sleep": ["💤", " 💤", "💤", " "], "work": ["💻", " ", "💻", " "],
+               "happy": ["💕", " ", "🎶", " "], "love": ["💕", "💖", "💕", " "]},
+    },
+}
+DEFAULT_SKIN = "kaomoji"
+# Set emoji : tête selon l'expression (FACES) ; absente = 😺
+EMOJI_FACES = {
+    "blink": "😽", "happy": "😸", "work": "😼", "hyper": "😹", "sleepy": "😽", "tired": "😿",
+    "hungry": "😿", "starving": "😿", "stress": "🙀", "bored": "😼", "grumpy": "😾", "scold": "😾",
+    "rage": "😾", "broke": "🙀", "eating": "😽", "full": "😹", "sick": "😿", "wow": "🙀",
+    "disgust": "😾", "betrayed": "😾", "hacked": "🙀", "root": "😼", "jealous": "😾", "confused": "🙀",
+    "play": "😹", "love": "😻", "drunk": "😹", "trip": "😻", "spicy": "🙀", "scared": "🙀",
+}
+
+
+def _skin(s):
+    return SKINS.get(s.get("skin") or "", SKINS[DEFAULT_SKIN])
+
+
 TRACK = 8  # amplitude de la balade (colonnes)
 FX_W = 5  # largeur max des effets à côté de la tête
 
@@ -806,6 +895,54 @@ def _help():
     return txt
 
 
+def _gaze(head, gz, left):
+    """Regard : le visage se colle au côté où il regarde, comme un kaomoji
+    ₍ ^•ω•^₎ -> regarde à droite   ₍^•ω•^ ₎ <- regarde à gauche"""
+    if not gz or gz[0] not in head or gz[1] not in head[head.index(gz[0]) + 1:]:
+        return head
+    a = head.index(gz[0]) + 1
+    b = head.index(gz[1], a)
+    inner = head[a:b]
+    face = inner.strip(" ")
+    gap = " " * max(1, len(inner) - len(face))
+    return head[:a] + (face + gap if left else gap + face) + head[b:]
+
+
+def skin_preview(key, color=True):
+    """Les stades d'un set côte à côte, du chaton au gros chat, vers la droite (sans le légendaire)."""
+    sk = SKINS[key]
+    parts = []
+    for i, (back, head, *_) in enumerate(sk["bodies"][:4], 1):
+        l, m, r = (c.translate(sk.get("faces") or {}) for c in FACES["normal"])
+        head = _gaze(head.format(l=l, m=m, r=r, e="😺"), sk.get("gaze"), False)
+        art = back + head + (sk["wave"][0] if i == 4 else "")
+        parts.append(f"{STAGES[i][2]}{art}{RST}" if color else art)
+    return "  ".join(parts)
+
+
+def skin(choice=""):
+    """Sans argument : liste les sets (le choix actuel marqué d'une *). Sinon, choisit le set
+    par son nom ou son numéro. Renvoie le texte à afficher ; ValueError si le choix est inconnu."""
+    keys = list(SKINS)
+    choice = choice.strip().lower()
+    if not choice:
+        cur = _load().get("skin") or DEFAULT_SKIN
+        rows = []
+        for i, key in enumerate(keys, 1):
+            mark = "*" if key == cur else " "
+            rows.append(f"{mark} {i}. {key:<11} {DIM}{SKINS[key]['desc']}{RST}\n        {skin_preview(key)}")
+        return "\n".join(rows)
+    if choice.isdigit() and 1 <= int(choice) <= len(keys):
+        choice = keys[int(choice) - 1]
+    if choice not in SKINS:
+        raise ValueError(f"set inconnu : {choice} (au choix : {', '.join(keys)})")
+    with _Locked():
+        s = _load()
+        s["skin"] = choice
+        _save(s, time.time())
+    return f"set {choice} : {skin_preview(choice)}"
+
+
 class _Locked:
     """Verrou partagé entre toutes les sessions, pris uniquement pour écrire."""
 
@@ -1105,7 +1242,9 @@ def render(d, width=None):
         opts.append("happy" if food >= 3 and idle < 20 * 60 else "normal")
         mood = opts[(t // 120) % len(opts)]
 
-    xp_min, stage_name, body, col = STAGES[stage]
+    xp_min, stage_name, col = STAGES[stage]
+    sk = _skin(s)
+    body = sk["bodies"][stage - 1] if stage else None
     k = t // 2  # pas d'animation : une image toutes les 2 s
 
     # --- Sprite (une ligne) ---
@@ -1128,21 +1267,27 @@ def render(d, width=None):
             l, r = r, l  # yeux qui partent dans tous les sens
         if face == "spicy" and k % 2:
             m = "O"  # crache du feu
+        if sk.get("faces"):
+            l, m, r = (c.translate(sk["faces"]) for c in (l, m, r))
+        e = EMOJI_FACES.get(face, "😺")
         # Pattes : levées quand il est content / excité / furieux, une fois sur deux
-        arms = {"happy": ("", "ﾉ"), "reunion": ("", "ﾉ"), "hyper": ("", "ﾉ"), "evolve": ("", "ﾉ"),
-                "hatch": ("", "ﾉ"), "rage": ("", "ﾉ"), "scold": ("", "σ"),
-                "love": ("", "ﾉ"), "play": ("", "ﾉ"), "trip": ("", "ﾉ"), "root": ("", "σ"),
-                "drunk": ("", "ﾉ")}
-        a, b = arms.get(mood, ("", ""))
+        wave, point = sk["wave"][0], sk["point"][0]
+        arms = {"happy": wave, "reunion": wave, "hyper": wave, "evolve": wave, "hatch": wave,
+                "rage": wave, "scold": point, "love": wave, "play": wave, "trip": wave,
+                "root": point, "drunk": wave}
+        paw = arms.get(mood, "")
         if (k if mood in ("rage", "hyper", "play", "trip") else t // 4) % 2:
-            a, b = (b, a) if mood == "rage" else (" " * len(a), "")  # la queue reste collée
-        core, paw = body.format(l=l, m=m, r=r, b=""), b  # la patte va du côté de la tête
-        if mood == "sleep":  # roulé en boule
-            core, paw = SLEEPING, ""
+            paw = ""  # la patte se baisse
+        back = body[0]
+        heads = [h.format(l=l, m=m, r=r, e=e) for h in body[1:3]]  # (vers la droite, vers la gauche)
+        if mood == "sleep":  # endormi, sans bouger
+            back, heads, paw = "", [sk["sleep"]], ""
 
     # --- Effets animés (à côté de la tête) ---
     fx = ""
     fcol, frames = ("", sp["fx"]) if sp and sp.get("fx") else FX.get(mood, ("", None))
+    if not sp and mood in sk.get("fx", {}):
+        fcol, frames = "", sk["fx"][mood]
     if frames:
         fx = fcol + frames[k % len(frames)] + (RST if fcol else "")
 
@@ -1170,30 +1315,20 @@ def render(d, width=None):
         pos, left = (p2, False) if p2 <= track else (2 * track - p2, True)
     else:
         pos = base
-    if body is not None and "₍" in core and "₎" in core:
-        # Regard : le visage se colle au côté où il regarde, comme un kaomoji
-        # ₍ ^•ω•^₎ -> regarde à droite   ₍^•ω•^ ₎ <- regarde à gauche
-        a, b2 = core.index("₍") + 1, core.index("₎")
-        inner = core[a:b2]
-        face = inner.strip(" ")
-        gap = " " * max(1, len(inner) - len(face))
-        inner = face + gap if left else gap + face
-        core = core[:a] + inner + core[b2:]
     if body is not None:
+        head = heads[-1] if left else heads[0]
+        if sk.get("trail") and back.endswith(" ") and pos % 2:
+            back = " " + back[:-1]  # la trace avance d'un cran à chaque pas
+        if mood != "sleep":
+            head = _gaze(head, sk.get("gaze"), left)
         if left:
-            # ᓚ₍ ^•ω•^ ₎ﾉ  ->  \₍ ^•ω•^ ₎ᓗ : corps/queue passe à droite, patte à gauche
-            tail = "ᓚ" if core.startswith("ᓚ") else ""
-            head = core[len(tail):]
-            if core == SLEEPING:
-                core = "ᗢᘏᓗ"
-            else:
-                core = head + tail.translate(MIRROR)
-            lpaw = paw.translate(MIRROR)
-            sprite = lpaw + core
-            # Garde la tête à la même colonne : la queue passe derrière, la patte devant
-            pos = max(0, pos + len(tail) - len(lpaw))
+            # ᓚ₍ ^•ω•^ ₎ﾉ  ->  \₍ ^•ω•^ ₎ᓗ : l'arrière passe à droite, retourné, la patte à gauche
+            lpaw = {sk["wave"][0]: sk["wave"][1], sk["point"][0]: sk["point"][1]}.get(paw, paw)
+            sprite = lpaw + head + back[::-1].translate(str.maketrans(sk["mirror"]))
+            # Garde la tête à la même colonne : l'arrière passe derrière, la patte devant
+            pos = max(0, pos + _vis(back) - _vis(lpaw))
         else:
-            sprite = core + paw
+            sprite = back + head + paw
 
     # Bulle : une réplique toutes les 30 s, deux répliques puis une pause (en rage : toutes les 8 s)
     say = ""
@@ -1239,7 +1374,8 @@ def render(d, width=None):
     if body is None:
         zone = margin + 1 + 5 + 1 + FX_W
     else:
-        widest = body.format(l="•", m="ω", r="•", b="ﾉ") + " "  # +1 : décalage du regard
+        widest = body[0] + max((h.format(l="•", m="ω", r="•", e="😺") for h in body[1:3]), key=_vis)
+        widest += sk["wave"][0] + " "  # +1 : décalage du regard
         zone = margin + track + _vis(widest) + 1 + FX_W
     line = f"{info} {cell}" + " " * max(1, zone - _vis(cell))
     if say:
@@ -1253,6 +1389,11 @@ def render(d, width=None):
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
     if len(sys.argv) >= 2 and sys.argv[1] == "feed":
-        sys.stdout.reconfigure(encoding="utf-8")
         print(feed(" ".join(sys.argv[2:])))
+    elif len(sys.argv) >= 2 and sys.argv[1] == "skin":
+        try:
+            print(skin(" ".join(sys.argv[2:])))
+        except ValueError as e:
+            sys.exit(str(e))

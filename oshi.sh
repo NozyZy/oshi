@@ -8,6 +8,7 @@
 # tourne (pour ne pas abîmer vim, less, htop…) et reprend vie au prompt.
 #   feed [friandise]   le nourrir (« feed aide » : secrets découverts + indices)
 #   oshi off | on      le cacher / le réafficher
+#   oshi skin [nom]    liste les sets de dessins, ou en choisit un
 #
 # Variables optionnelles (avant le source) :
 #   OSHI_STATE   fichier d'état (défaut : ~/.claude/state/pet.json, partagé avec la status line)
@@ -60,7 +61,8 @@ oshi() {
     case "$1" in
         off) _OSHI_ON=0; _oshi_stop; [ "$OSHI_MODE" = tmux ] && _oshi_tmux_off ;;
         on|"") _OSHI_ON=1; _OSHI_LINES=; [ "$OSHI_MODE" = tmux ] && _oshi_tmux_on ;;
-        *) echo "usage : oshi [on|off] — feed [friandise|aide]" ;;
+        skin) shift; python3 "$OSHI_PY" skin "$*" ;;
+        *) echo "usage : oshi [on|off|skin [nom]] — feed [friandise|aide]" ;;
     esac
 }
 

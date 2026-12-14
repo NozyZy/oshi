@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Installe Oshi en liant les fichiers du dépôt dans ~/.claude (le dépôt devient la source).
-# Les fichiers existants sont sauvegardés en .bak. settings.json n'est pas modifié ; pour
-# les rc (~/.bashrc, ~/.zshrc), il demande s'il faut y ajouter Oshi au démarrage.
+# Il demande le nom du chat et son set de dessins. Les fichiers existants sont sauvegardés
+# en .bak. settings.json n'est pas modifié ; pour les rc (~/.bashrc, ~/.zshrc), il demande
+# s'il faut y ajouter Oshi au démarrage.
 #
 #   ./install.sh           status line + /feed + shell
 #   ./install.sh shell     shell seul (rien n'est lié dans ~/.claude)
@@ -28,6 +29,19 @@ with p._Locked():
     p._save(s, time.time())
 print(f"chat    {s['name']} ({p.STATE})")
 PY
+}
+
+choose_skin() {  # propose les sets de dessins ; Entrée = garder le set actuel
+    local choice="" cur
+    has_tty || return 0
+    cur=$(OSHI_STATE="${OSHI_STATE:-}" python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import statusline_pet as p; print(p._load().get("skin") or p.DEFAULT_SKIN)' "$REPO")
+    echo "Sets de dessins (Chaton → Gros chat) :"
+    OSHI_STATE="${OSHI_STATE:-}" python3 "$REPO/statusline_pet.py" skin
+    while :; do
+        read -r -p "Set de dessins, nom ou numéro [$cur] : " choice </dev/tty || choice=""
+        OSHI_STATE="${OSHI_STATE:-}" python3 "$REPO/statusline_pet.py" skin "${choice:-$cur}" && break
+    done
+    echo "(à changer plus tard : oshi skin [nom] dans le shell, ou python3 $REPO/statusline_pet.py skin [nom])"
 }
 
 add_rc() {  # add_rc <chemin de oshi.sh> : propose de le charger au démarrage de chaque shell
@@ -69,6 +83,7 @@ add_rc() {  # add_rc <chemin de oshi.sh> : propose de le charger au démarrage d
 }
 
 name_pet
+choose_skin
 
 if [ "${1:-}" = shell ]; then
     add_rc "$REPO/oshi.sh"
