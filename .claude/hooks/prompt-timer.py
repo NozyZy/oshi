@@ -2,7 +2,7 @@
 """Hook UserPromptSubmit + Stop : note le début et la fin de chaque prompt.
 
 Oshi s'impatiente dans la status line quand un prompt traîne (7, 15, 30 puis 60 min).
-/feed est ignoré : il est bloqué par feed-local.py et n'atteint jamais le modèle.
+/feed et /skin sont ignorés : bloqués par feed-local.py, ils n'atteignent jamais le modèle.
 """
 import json, os, re, subprocess, sys
 
@@ -15,7 +15,7 @@ event, sid = d.get("hook_event_name", ""), d.get("session_id")
 if not sid:
     sys.exit(0)
 if event == "UserPromptSubmit":
-    if re.match(r"^\s*/feed(?:\s|$)", d.get("prompt", "")):
+    if re.match(r"^\s*/(?:feed|skin)(?:\s|$)", d.get("prompt", "")):
         sys.exit(0)
     action = "start"
 elif event in ("Stop", "StopFailure"):

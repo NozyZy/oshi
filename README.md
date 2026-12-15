@@ -38,8 +38,8 @@ Deux façons de l'héberger, qui partagent le même cœur et le même état :
 
 - `statusline_pet.py` : le cœur (état, humeurs, sprites, réactions, `feed`, `render`).
 - `oshi_statusline.py` : status line minimale qui n'affiche qu'Oshi.
-- `.claude/commands/feed.md` : commande `/feed`.
-- `.claude/hooks/feed-local.py` : hook `UserPromptSubmit` qui traite `/feed` localement (zéro token).
+- `.claude/commands/feed.md`, `.claude/commands/skin.md` : commandes `/feed` et `/skin`.
+- `.claude/hooks/feed-local.py` : hook `UserPromptSubmit` qui traite `/feed` et `/skin` localement (zéro token).
 - `.claude/hooks/prompt-timer.py` : hooks `UserPromptSubmit` et `Stop` qui notent le début et la fin
   de chaque prompt ; quand un prompt traîne, Oshi s'impatiente (7, 15, 30 puis 60 min).
 - `oshi_shell.py` : adaptateur shell (traduit l'activité du shell pour le cœur).
@@ -76,7 +76,7 @@ Shell seul, sans rien installer : `source /chemin/vers/oshi/oshi.sh` dans `~/.ba
 - `feed` / `/feed` : le nourrir. `feed pizza` : avec une friandise.
 - `feed aide` : secrets déjà découverts et indices pour les autres.
 - `oshi off` / `oshi on` (shell) : le cacher / le réafficher.
-- `oshi skin` (shell) : liste les sets de dessins ; `oshi skin ascii` : en change.
+- `oshi skin` (shell) ou `/skin` (Claude Code) : liste les sets de dessins ; `oshi skin ascii` / `/skin ascii` : en change.
 
 ## Sets de dessins
 
@@ -111,6 +111,7 @@ fait à l'installation, puis à tout moment :
 ```sh
 oshi skin                                   # shell : liste (le set actuel est marqué *)
 oshi skin emoji                             # shell : par nom… ou par numéro (oshi skin 6)
+/skin ascii                                 # Claude Code : même chose (traité en local, zéro token)
 python3 ~/.claude/statusline_pet.py skin    # status line seule (installation complète)
 ```
 
