@@ -15,6 +15,7 @@
   /feed aide affiche celles déjà découvertes et un indice pour les autres.
 
 Usage CLI : python3 statusline_pet.py feed [friandise | aide]
+            python3 statusline_pet.py update-check [local]   (pastille de mise à jour, lancé en tâche de fond)
             python3 statusline_pet.py prompt start|stop SESSION_ID   (appelé par le hook prompt-timer.py)
             python3 statusline_pet.py skin [nom | numéro]   (sets de dessins : voir SKINS)
 État persistant : ~/.local/state/oshi/pet.json (ou $XDG_STATE_HOME/oshi/pet.json, ou $OSHI_STATE) ;
@@ -436,6 +437,9 @@ SAYS.update({
     "eternal": ["{wait}… je suis devenu un fossile", "*toile d'araignée sur la gamelle*",
                 "dis à ma gamelle que je l'aimais", "à ce rythme je passe légendaire avant la fin",
                 "{wait}. mes descendants verront peut-être la réponse", "il est encore là ? moi, à peine"],
+    # Le dépôt d'Oshi a des commits pas encore récupérés : {upd} = combien
+    "update": ["psst : {upd} nouveauté(s) m'attendent (git pull)", "j'ai une mise à jour, tu me la fais ?",
+               "*gratte à la porte* il y a du neuf sur origin", "mise à jour dispo. je dis ça pour toi"],
 })
 
 # Effets animés à côté de la tête : humeur -> (couleur, images)
@@ -892,6 +896,112 @@ JACKPOT_LINES = ["✨ CROQUETTE DORÉE ✨ gamelle pleine + {xp} XP", "🎰 JACK
                  "🍀 {n} a trouvé un trèfle à 4 croquettes ! +{xp} XP"]
 HELP_WORDS = ("aide", "help", "?", "secret", "secrets", "liste", "menu")
 
+# --- L'œuf : il ne mange pas, ne parle pas comme un chat, il couve ---
+# Répliques de l'œuf selon l'humeur qu'aurait le chat (clé absente : "egg").
+# {wait}, {pct}, {win}, {cost}, {n}, {upd} comme pour SAYS.
+EGG_SAYS = {
+    "egg": ["…", "*toc toc*", "*l'œuf bouge un peu*", "il fait bon dans ce nid", "*bruit de coquille*",
+            "pas encore éclos, repasse plus tard", "je couve un truc, laisse-moi", "*rien. c'est un œuf.*",
+            "j'entends ton clavier d'ici", "un jour je serai un chat. un jour."],
+    "cracking": ["*crac*", "ça craque de partout !", "je sens que ça vient…", "*une griffe dépasse*",
+                 "encore un effort et je sors", "*la coquille se fend un peu plus*"],
+    "work": ["*l'œuf vibre au rythme de ton clavier*", "continue, ça me fait grandir",
+             "chaque token me rapproche de la sortie", "*se réchauffe au CPU*"],
+    "hyper": ["*l'œuf roule dans tous les sens*", "ça chauffe, ça couve vite !", "*toc toc toc toc*"],
+    "sleep": ["*l'œuf ronfle (si si)*", "zzz… même dans la coquille", "chut, ça couve"],
+    "sleepy": ["on couve, on dort, on verra demain", "*bâille dans sa coquille*"],
+    "tired": ["*la coquille s'affaisse*", "même couver, ça fatigue"],
+    "hungry": ["*gargouillis dans l'albumine*", "un œuf, ça a faim aussi", "*l'œuf réclame du jaune*"],
+    "starving": ["la coquille sonne creux… /feed", "sans manger je couve au ralenti", "*l'œuf pâlit*"],
+    "bored": ["*l'œuf attend. l'œuf a l'habitude.*", "tu me couves ou pas ?", "*s'ennuie en position fœtale*"],
+    "grumpy": ["tu supprimes plus que tu n'écris : moi au moins je construis ma coquille"],
+    "broke": ["{cost} ? un œuf coûte moins cher que ça", "*l'œuf compte ses centimes*"],
+    "stress": ["*la coquille se fendille de stress*", "contexte plein, ça va déborder du nid"],
+    "scold": ["{pct} du quota {win} ! *l'œuf roule de colère*", "même pas éclos et déjà fauché",
+              "{pct}… t'aurais pu attendre que j'éclose"],
+    "rage": ["*TOC TOC TOC* {pct} !!", "*l'œuf tremble de rage*", "JE VAIS ÉCLORE ET TU VAS VOIR"],
+    "wait": ["ça mouline depuis {wait}…", "*l'œuf compte les secondes*", "*couve le spinner*"],
+    "impatient": ["{wait}… même une poule couve plus vite", "*toc toc* ça vient ?"],
+    "longwait": ["{wait}. à ce rythme j'éclos avant la réponse", "*l'œuf durcit d'ennui*"],
+    "eternal": ["{wait}… je vais finir en œuf de Pâques", "*l'œuf se fossilise*", "{wait}. je suis un œuf de dinosaure maintenant"],
+    "eating": ["*absorbe par osmose*", "miam… enfin, je crois", "*la coquille brille un peu*"],
+    "full": ["*la coquille est pleine à craquer*", "pas de place, je suis déjà plein de jaune"],
+    "sick": ["*l'œuf vire au vert*", "je crois que je suis plus très frais"],
+    "reunion": ["*toc toc* t'étais où ? j'ai couvé tout seul", "*l'œuf roule vers toi*"],
+    "wow": ["*l'œuf brille de mille feux*", "*crac* … non, pas encore. mais presque"],
+    "update": ["psst : {upd} nouveauté(s) dans mon nid (git pull)", "*toc toc* une mise à jour m'attend"],
+}
+# /feed pendant l'œuf : pas de secrets, pas de caprices, il « absorbe »
+EGG_ACTS = {"ok": ["l'œuf absorbe {s}", "{s} disparaît sous l'œuf", "l'œuf roule sur {s}"],
+            "starving": ["l'œuf aspire {s} d'un coup", "l'œuf se jette (lentement) sur {s}"],
+            "full": ["l'œuf ignore {s}", "{s} rebondit sur la coquille"],
+            "sick": ["l'œuf s'éloigne de {s}", "l'œuf, tout vert, roule loin de {s}"]}
+EGG_FEED = {"ok": ["*toc* merci", "*la coquille se réchauffe*", "*ronronne… de l'intérieur ?*",
+                   "*bruit satisfait de coquille*", "ça me fera grandir, promis"],
+            "starving": ["*TOC TOC TOC* enfin !", "*la coquille reprend des couleurs*",
+                         "j'allais finir en omelette"],
+            "full": ["*la coquille craque… de trop manger*", "plein. comme un œuf.", "*rot étouffé*"],
+            "sick": ["*l'œuf vire au vert*", "trop de /feed, je vais tourner", "je sens l'œuf pourri…"]}
+
+# --- Mise à jour du dépôt d'Oshi : une pastille quand origin a de nouveaux commits ---
+# Vérifié en tâche de fond (git fetch), au plus toutes les UPDATE_EVERY secondes, et sans
+# fetch dès que le dépôt local change (git pull), pour que la pastille disparaisse vite.
+REPO = os.path.dirname(os.path.realpath(__file__))
+UPDATE_EVERY = 6 * 3600
+UPDATE_DOT = "\x1b[38;5;203m●\x1b[0m"
+
+
+def update_check(fetch=True):
+    """Compte les commits d'origin pas encore récupérés et l'enregistre dans l'état."""
+    import subprocess
+    env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
+    env.setdefault("GIT_SSH_COMMAND", "ssh -o BatchMode=yes -o ConnectTimeout=10")
+    behind = 0
+    try:
+        if fetch:
+            subprocess.run(["git", "-C", REPO, "fetch", "-q"], env=env, timeout=60,
+                           stdin=subprocess.DEVNULL, capture_output=True)
+        r = subprocess.run(["git", "-C", REPO, "rev-list", "--count", "HEAD..@{u}"], env=env,
+                           timeout=10, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+        behind = int(r.stdout.strip() or 0) if r.returncode == 0 else 0
+    except Exception:
+        pass
+    now = time.time()
+    with _Locked():
+        s = _load()
+        upd = s.get("update") or {}
+        s["update"] = {"t": upd.get("t", now), "fetch_t": now if fetch else upd.get("fetch_t", 0),
+                       "behind": behind}
+        _save(s, now)
+    return behind
+
+
+def _update_poll(s, now):
+    """Lance la vérification en tâche de fond quand il est temps ; renvoie le nombre de commits en retard."""
+    upd = s.get("update") or {}
+    git = os.path.join(REPO, ".git")
+    try:
+        changed = os.stat(os.path.join(git, "index")).st_mtime > upd.get("t", 0)
+    except OSError:
+        return 0  # pas un dépôt git (copie, archive…) : jamais de pastille
+    fetch = now - upd.get("fetch_t", 0) >= UPDATE_EVERY
+    if (fetch or changed) and now - upd.get("t", 0) >= 30:
+        import subprocess
+        with _Locked():
+            s2 = _load()
+            if now - (s2.get("update") or {}).get("t", 0) < 30:
+                return upd.get("behind", 0)  # une autre session vient de la lancer
+            s2["update"] = dict(s2.get("update") or {}, t=now)
+            _save(s2, now)
+        try:
+            subprocess.Popen([sys.executable or "python3", os.path.realpath(__file__), "update-check",
+                              "fetch" if fetch else "local"],
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
+        except Exception:
+            pass
+    return upd.get("behind", 0)
+
 
 def _norm(txt):
     import unicodedata
@@ -1098,13 +1208,14 @@ def _react(snack=""):
     new = False
     with _Locked():
         s = _load()
-        sid, sp = _special(key, _norm(s["name"])) if key else (None, None)
+        egg = _stage(s.get("xp", 0)) == 0  # l'œuf n'a ni secrets ni caprices
+        sid, sp = _special(key, _norm(s["name"])) if key and not egg else (None, None)
         food = _food(s, now)
         if sp and not sp.get("meal"):
             # Pas un repas : effet direct sur la faim (éventuellement négatif), jamais gavé
             kind = "special"
             s["food"], s["food_t"] = max(0.0, min(FOOD_MAX, food + sp.get("food", 0))), now
-        elif not sp and 1 <= food < FOOD_MAX - 0.5 and random.randrange(DISLIKE_RATE) == 0:
+        elif not sp and not egg and 1 <= food < FOOD_MAX - 0.5 and random.randrange(DISLIKE_RATE) == 0:
             # Caprice : il boude la gamelle, ne mange rien (ni gain, ni compteur de gavage)
             kind = "dislike"
             mood, dislike = random.choice(FEED_DISLIKE)
@@ -1127,7 +1238,7 @@ def _react(snack=""):
                 s["food"], s["xp"] = FOOD_MAX, s.get("xp", 0) + xp
                 s["event"] = {"kind": "wow", "until": now + 30}
                 surprise = random.choice(JACKPOT_LINES).replace("{xp}", str(xp))
-            elif random.randrange(RANDOM_RATE) == 0:
+            elif not egg and random.randrange(RANDOM_RATE) == 0:
                 mood, surprise = random.choice(FEED_RANDOM)
                 s["event"] = {"kind": mood, "until": now + 30}
         if sp and kind in ("special", "ok", "starving"):
@@ -1152,6 +1263,9 @@ def _react(snack=""):
     if surprise:
         return (surprise.replace("{s}", snack or "ça").replace("{n}", name)
                 .replace("{x}", str(random.choice((0, 2, 3, 7, 8, 11, 42)))))
+    if egg:
+        act = random.choice(EGG_ACTS[kind]).replace("{s}", snack or "la gamelle")
+        return f"*{act}* {random.choice(EGG_FEED[kind])}"
     if not snack:
         return random.choice(FEED_REPLIES[kind])
     # Réaction adaptée à la friandise : par type si on la reconnaît, sinon générique
@@ -1274,6 +1388,7 @@ def render(d, width=None):
     ev = evd.get("kind") if evd.get("until", 0) > now else None
     sp = SPECIALS.get(evd.get("sp")) if ev else None  # réaction secrète de /feed en cours
     quota, quota_win, quota_reset = _quota(d)
+    behind = _update_poll(s, now)  # commits d'origin pas encore récupérés (pastille)
     # Prompt en cours (hook prompt-timer.py) : depuis combien de temps ?
     wait, wmood = 0.0, None
     started = (s.get("prompts") or {}).get(sid)
@@ -1315,8 +1430,11 @@ def render(d, width=None):
         if hour >= 23 or hour < 1:
             opts.append("sleepy")
         opts.append("happy" if food >= 3 and idle < 20 * 60 else "normal")
+        if behind:
+            opts.append("update")
         mood = opts[(t // 120) % len(opts)]
 
+    talk, egg_pool = mood, None  # talk : humeur qui choisit les répliques (l'œuf garde celle du chat)
     xp_min, stage_name, col = STAGES[stage]
     sk = _skin(s)
     body = sk["bodies"][stage - 1] if stage else None
@@ -1326,7 +1444,10 @@ def render(d, width=None):
     if body is None:  # œuf : il se fissure en approchant de l'éclosion, puis tremble
         ratio = s["xp"] / STAGES[1][0]
         sprite = "(   )" if ratio < 0.4 else "( , )" if ratio < 0.75 else "(/,\\)"
-        mood = "egg"
+        egg_pool = EGG_SAYS.get(mood) or EGG_SAYS["egg"]
+        if ratio >= 0.75 and egg_pool is EGG_SAYS["egg"]:
+            egg_pool = egg_pool + EGG_SAYS["cracking"] * 2  # près d'éclore, ça craque
+        talk, mood, sp = mood, "egg", None
     else:
         face = {"reunion": "happy", "hatch": "happy", "evolve": "wow"}.get(mood, mood)
         if face not in FACES:
@@ -1409,17 +1530,17 @@ def render(d, width=None):
     say = ""
     bub = s.get("bubble") or {}
     live = bub.get("until", 0) > now and bub.get("txt")
-    pool = None if live else sp["say"] if sp else SAYS.get(mood)
+    pool = None if live else sp["say"] if sp else egg_pool or SAYS.get(mood)
     if live:
         say = (PINK, bub["txt"])  # réaction à /feed
-    speed = 8 if mood == "rage" or sp else 30
-    if pool and (sp or mood in ("rage", "scold", "impatient", "longwait", "eternal") or (t // 30) % 3 != 2):
+    speed = 8 if talk == "rage" or sp else 30
+    if pool and (sp or talk in ("rage", "scold", "impatient", "longwait", "eternal") or (t // 30) % 3 != 2):
         txt = pool[((t // speed) * 2654435761 >> 8) % len(pool)]  # tirage pseudo-aléatoire stable sur le créneau
         txt = (txt.replace("{cost}", f"{usd:.0f}$").replace("{pct}", f"{quota:.0f}%")
                .replace("{win}", quota_win).replace("{reset}", quota_reset or "le reset")
                .replace("{s}", str(evd.get("s") or "ça")).replace("{n}", s["name"])
-               .replace("{wait}", _fmt_wait(wait)))
-        bcol = RED if mood in ("rage", "scold") else ""
+               .replace("{wait}", _fmt_wait(wait)).replace("{upd}", str(behind)))
+        bcol = RED if talk in ("rage", "scold") else ""
         say = (bcol, txt)
 
     # Infos : nom, stade, nourriture, progression
@@ -1431,7 +1552,8 @@ def render(d, width=None):
         filled = int((s["xp"] - xp_min) / (nxt - xp_min) * 6)
         prog = f" {GRN}{'▰' * filled}{DIM}{'▱' * (6 - filled)}{RST}"
     age = max(0, int((now - s.get("born", now)) // 86400))
-    info = f"{col}{s['name']}{RST} {hearts}{prog} {DIM}j{age}{RST}"
+    dot = UPDATE_DOT + " " if behind else ""  # pastille : une mise à jour d'Oshi attend (git pull)
+    info = f"{dot}{col}{s['name']}{RST} {hearts}{prog} {DIM}j{age}{RST}"
 
     # Assemblage : infos fixes à gauche, le pet se balade dans une zone fixe, puis la bulle
     esc = MOOD_ESC.get(mood)
@@ -1470,6 +1592,8 @@ if __name__ == "__main__":
         print(feed(" ".join(sys.argv[2:])))
     elif len(sys.argv) == 4 and sys.argv[1] == "prompt" and sys.argv[2] in ("start", "stop"):
         prompt(sys.argv[2], sys.argv[3])
+    elif len(sys.argv) >= 2 and sys.argv[1] == "update-check":
+        print(update_check(sys.argv[2:3] != ["local"]))
     elif len(sys.argv) >= 2 and sys.argv[1] == "skin":
         try:
             print(skin(" ".join(sys.argv[2:])))

@@ -26,6 +26,15 @@ quelques mois d'activité. Il se balade, cligne des yeux, lève la patte, dort
 roulé en boule la nuit, et lâche une réplique de temps en temps. Six looks au choix,
 de `ᓚ₍ ^•ω•^₎` à `🐾 🐾 😸` : voir [Sets de dessins](#sets-de-dessins).
 
+Tant qu'il est dans l'œuf, il ne parle pas comme un chat : il couve, toque contre la
+coquille, « absorbe » ce que tu lui donnes avec `/feed` (pas de secrets ni de caprices
+avant l'éclosion), et ça craque de plus en plus en approchant de l'éclosion.
+
+Une pastille rouge `●` devant son nom signale qu'une mise à jour d'Oshi attend sur `origin`
+(`git pull` dans le dépôt) ; il le rappelle aussi de temps en temps dans sa bulle. Le dépôt
+est vérifié en tâche de fond (`git fetch`) au plus toutes les 6 h (`UPDATE_EVERY`), et la
+pastille disparaît dès le `git pull`.
+
 Deux façons de l'héberger, qui partagent le même cœur et le même état :
 
 | Hôte | Activité qui le fait grandir | Affichage | Nourrir |
@@ -158,3 +167,5 @@ Avec un `OSHI_STATE` différent, on obtient un chat séparé.
 - `SPECIALS` : réactions secrètes.
 - `SKINS`, `DEFAULT_SKIN` : sets de dessins.
 - `DAILY_XP`, `STAGES` : plafond quotidien et paliers d'évolution.
+- `EGG_SAYS`, `EGG_FEED`, `EGG_ACTS` : répliques de l'œuf et ses réactions à `/feed`.
+- `UPDATE_EVERY` : intervalle de vérification des mises à jour (6 h).
