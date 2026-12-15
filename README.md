@@ -44,6 +44,7 @@ Deux façons de l'héberger, qui partagent le même cœur et le même état :
   de chaque prompt ; quand un prompt traîne, Oshi s'impatiente (7, 15, 30 puis 60 min).
 - `oshi_shell.py` : adaptateur shell (traduit l'activité du shell pour le cœur).
 - `oshi.sh` : à sourcer dans bash ou zsh ; définit `feed` et `oshi on|off|skin`, lance le dessin de fond.
+- `desktop/` : mod pour l'app desktop de Claude Code (bandeau au-dessus du prompt, `/oshi`).
 - `install.sh` : installe le shell, et la partie Claude Code si elle est présente (voir ci-dessous).
 
 ## Installation
@@ -71,10 +72,24 @@ aucun rc n'est modifié.
 
 Shell seul, sans rien installer : `source /chemin/vers/oshi/oshi.sh` dans `~/.bashrc` ou `~/.zshrc`.
 
+### App desktop de Claude Code
+
+L'app n'affiche pas de status line : `desktop/` est un mod qui montre Oshi dans un bandeau
+au-dessus du prompt (même cœur, même état). Pour le charger dans toutes les sessions, ajoute
+dans `~/.claude/settings.json` :
+
+```json
+"env": { "CLAUDE_CODE_PLUGIN_DIRS": "/chemin/vers/oshi/desktop" }
+```
+
+Puis change `REPO` en haut de `desktop/hooks/register.tsx` si le dépôt est ailleurs.
+Il lance `python -X utf8` : Python 3 doit être dans le `PATH` sous ce nom.
+
 ## Usage
 
 - `feed` / `/feed` : le nourrir. `feed pizza` : avec une friandise.
 - `feed aide` : secrets déjà découverts et indices pour les autres.
+- `/oshi feed [friandise]`, `/oshi skin [set]` (app desktop) : pareil, sans passer par le modèle.
 - `oshi off` / `oshi on` (shell) : le cacher / le réafficher.
 - `oshi skin` (shell) : liste les sets de dessins ; `oshi skin ascii` : en change.
 
