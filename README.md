@@ -89,7 +89,7 @@ Il lance `python -X utf8` : Python 3 doit être dans le `PATH` sous ce nom.
 
 - `feed` / `/feed` : le nourrir. `feed pizza` : avec une friandise.
 - `feed aide` : secrets déjà découverts et indices pour les autres.
-- `/oshi feed [friandise]`, `/oshi skin [set]` (app desktop) : pareil, sans passer par le modèle.
+- App desktop : `/feed` répond sans passer par le modèle ; `/oshi skin [set]` change de set.
 - `oshi off` / `oshi on` (shell) : le cacher / le réafficher.
 - `oshi skin` (shell) : liste les sets de dessins ; `oshi skin ascii` : en change.
 

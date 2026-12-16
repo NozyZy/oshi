@@ -1,5 +1,5 @@
 import { atom, read, update } from 'claude-code'
-import type { Engine, Register } from 'claude-code'
+import type { EngineInterface, Register } from 'claude-code'
 
 import type { Activity } from '../types'
 
@@ -62,7 +62,7 @@ const spans = (line: string) => {
 
 const countLines = (s: unknown) => (typeof s === 'string' && s ? s.split('\n').length : 0)
 
-async function draw($: Engine, sid: string) {
+async function draw($: EngineInterface, sid: string) {
   const a = await read($, activity)
   const usage = await $.session.usage()
   const d = {
@@ -77,7 +77,7 @@ async function draw($: Engine, sid: string) {
   if (ran.exitCode === 0) await update($, frame, () => ran.stdout)
 }
 
-function pet($: Engine, ...args: string[]) {
+function pet($: EngineInterface, ...args: string[]) {
   return $.process.run([...PY, `${REPO}/statusline_pet.py`, ...args], { timeoutMs: 5000 })
 }
 
@@ -91,8 +91,18 @@ export const register: Register = on => {
       name: 'oshi',
       description: 'Oshi : feed [friandise], feed aide, skin [set]',
     })
+    // Refusé là où une commande /feed existe déjà (celle du dépôt) : le hook ci-dessous y répond quand même
+    await $.command
+      .register({ name: 'feed', description: 'Nourrir Oshi (friandise optionnelle)' })
+      .catch(() => {})
     $.clock.every(1000, () => draw($, sid).catch(() => {}))
     return next(e)
+  })
+
+  // Répond à /feed sans appel au modèle, y compris à la commande /feed du dépôt
+  on('command.run', { command: 'feed' }, async ($, e) => {
+    const { stdout } = await pet($, 'feed', e.args.trim())
+    return { text: stdout.replace(/\x1b\[[\d;]*m/g, '').trim() || 'Miam.' }
   })
 
   on('command.run', { command: 'oshi' }, async ($, e) => {
@@ -103,15 +113,8 @@ export const register: Register = on => {
     return { text: stdout.replace(/\x1b\[[\d;]*m/g, '').trim() || 'Miam.' }
   })
 
-  // /feed (commande du dépôt) arrêté ici pour ne pas partir au modèle ; l'app l'affiche
-  // comme un prompt bloqué, d'où /oshi feed
   on('prompt.submit', async ($, e, next) => {
-    const m = e.text.match(/^\s*\/feed(?:\s+([\s\S]*))?$/)
-    if (m) {
-      const { stdout } = await pet($, 'feed', (m[1] ?? '').trim())
-      return { drop: stdout.trim() || 'Miam.' }
-    }
-    void pet($, 'prompt', 'start', sid).catch(() => {})
+    if (!e.command) void pet($, 'prompt', 'start', sid).catch(() => {})
     return next(e)
   })
 
