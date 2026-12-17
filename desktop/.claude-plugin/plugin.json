@@ -1,0 +1,6 @@
+{
+  "name": "oshi",
+  "version": "0.1.0",
+  "description": "Oshi, le chat tamagotchi, dans un bandeau au-dessus du prompt, avec /feed",
+  "types": "./types/index.d.ts"
+}

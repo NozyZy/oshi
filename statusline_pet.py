@@ -646,7 +646,8 @@ SPECIALS = {
         say=["1er au scoreboard, évidemment", "flag{tu_l1s_ç4_?}", "GG EZ", "le write-up ? dans tes rêves"]),
     "ia": dict(
         kw=("ia", "ai", "gpt", "chatgpt", "llm", "copilot", "gemini", "mistral", "robot", "bot", "chatbot",
-            "intelligence artificielle", "agent"),
+            "intelligence artificielle", "agent", "liveintelligence", "live intelligence", "claude",
+            "claude code", "herdr"),
         mood="jealous", dur=60, food=0, label="IA 🤖", hint="un concurrent sérieux",
         fx=["😾", "?", "😾", "…"],
         act=["toise {s} avec dédain", "pousse {s} de la table"],

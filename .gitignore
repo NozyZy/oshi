@@ -4,3 +4,5 @@ __pycache__/
 *.tmp
 pet.json
 *.lock
+desktop/.claude-plugin/types/
+desktop/tsconfig.json
