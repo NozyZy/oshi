@@ -44,14 +44,16 @@ const VIVID: Record<number, number> = {
   240: 245, // texte grisé, plus lisible sur fond sombre
 }
 
-// Une ligne ANSI (couleurs 256, reset) en morceaux { text, color }
+// Une ligne ANSI (couleurs 256, reset) en morceaux { text, color, italic } ; *action* -> italique
 const spans = (line: string) => {
-  const out: { text: string; color?: string }[] = []
+  const out: { text: string; color?: string; italic?: boolean }[] = []
   let color: string | undefined
   const parts = line.split(/\x1b\[([\d;]*)m/)
   parts.forEach((p, i) => {
     if (i % 2 === 0) {
-      if (p) out.push({ text: p, color })
+      p.split(/\*([^*\n]+)\*/).forEach((t, j) => {
+        if (t) out.push({ text: t, color, italic: j % 2 === 1 })
+      })
       return
     }
     const m = p.match(/^38;5;(\d+)$/)
@@ -155,7 +157,7 @@ export const register: Register = on => {
         {text.split('\n').map(line => (
           <Text>
             {spans(line).map(s => (
-              <Text color={s.color}>{s.text}</Text>
+              <Text color={s.color} italic={s.italic}>{s.text}</Text>
             ))}
           </Text>
         ))}
